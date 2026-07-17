@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reporte de horas — Jira</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root{
+    --bg:#F3F4F6;
+    --surface:#FFFFFF;
+    --border:#E2E4E8;
+    --border-strong:#C7CBD1;
+    --text-primary:#171A1F;
+    --text-secondary:#5B6068;
+    --text-muted:#8A8F98;
+    --accent:#2A6FDB;
+    --accent-soft:#E7EFFC;
+    --radius:8px;
+    --closed-bg:#EEF0F2; --closed-fg:#565B62;
+
+    --blue-border:#2A6FDB; --blue-bg:#EAF1FC;
+    --cyan-border:#17A6C4; --cyan-bg:#E7F6FA;
+    --yellow-border:#D69E00; --yellow-bg:#FFF8E1;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:32px 16px 80px;
+    background:var(--bg);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color:var(--text-primary);
+  }
+  .wrap{ max-width:980px; margin:0 auto; }
+  h1{ font-size:20px; font-weight:600; margin:0 0 4px; }
+  .subtitle{ font-size:13px; color:var(--text-secondary); margin:0 0 24px; }
+
+  .topbar{ display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:20px; }
+  .celula-control{ display:flex; align-items:center; gap:8px; }
+  .celula-control label{ font-size:13px; color:var(--text-secondary); }
+  select{
+    font-size:13px; padding:7px 10px; border-radius:var(--radius);
+    border:1px solid var(--border-strong); background:var(--surface); color:var(--text-primary);
+    min-width:170px;
+  }
+
+  .card{ background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:20px; margin-bottom:16px; }
+  .card-title{ font-size:13px; color:var(--text-secondary); margin:0; font-weight:500; display:flex; align-items:center; gap:6px; }
+
+  .collapsible-header{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+  .collapsible-header .right-controls{ display:flex; align-items:center; gap:10px; }
+  .toggle-btn{
+    background:none; border:none; cursor:pointer; font-size:14px; color:var(--text-secondary);
+    padding:4px 8px; border-radius:6px; transition:transform .15s; line-height:1;
+  }
+  .toggle-btn:hover{ background:var(--bg); }
+  .toggle-btn.collapsed{ transform:rotate(-90deg); }
+
+  #dropzone{
+    border:1.5px dashed var(--border-strong); border-radius:12px; padding:28px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+    text-align:center; cursor:pointer; background:var(--surface); transition:border-color .15s, background .15s;
+  }
+  #dropzone.dragover{ border-color:var(--accent); background:var(--accent-soft); }
+  #dropzone .icon{ font-size:28px; }
+  #dropzone p{ margin:0; }
+  #dropzone .main{ font-size:14px; font-weight:500; }
+  #dropzone .sub{ font-size:12px; color:var(--text-muted); }
+  #fileInput{ display:none; }
+
+  #fileBar{ display:none; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px;
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:10px 14px; font-size:13px; }
+  #fileBar span{ color:var(--text-secondary); }
+  #fileBar button{
+    font-size:12px; padding:5px 10px; border-radius:6px; border:1px solid var(--border-strong);
+    background:var(--bg); cursor:pointer; color:var(--text-primary);
+  }
+
+  #content{ display:none; }
+
+  .kpi-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:12px; }
+  .kpi-grid + .kpi-grid{ margin-top:12px; }
+  .kpi{ border-radius:12px; padding:16px; border-left:4px solid transparent; }
+  .kpi p.label{ margin:0 0 4px; font-size:12.5px; color:var(--text-secondary); display:flex; align-items:center; gap:5px; }
+  .kpi p.value{ margin:0; font-size:26px; font-weight:600; font-variant-numeric:tabular-nums; }
+
+  .kpi.tone-blue{ background:var(--blue-bg); border-left-color:var(--blue-border); }
+  .kpi.tone-cyan{ background:var(--cyan-bg); border-left-color:var(--cyan-border); }
+  .kpi.tone-yellow{ background:var(--yellow-bg); border-left-color:var(--yellow-border); }
+
+  .chart-box{ position:relative; width:100%; height:200px; }
+
+  .heat-scroll{ overflow-x:auto; }
+  table.heat{ border-collapse:collapse; font-size:12.5px; width:100%; min-width:520px; }
+  table.heat th{ font-weight:400; color:var(--text-muted); text-align:center; padding:4px 6px; }
+  table.heat th.rowlabel{ text-align:left; }
+  table.heat td{ text-align:center; padding:5px 4px; border-radius:5px; font-variant-numeric:tabular-nums; }
+  table.heat td.issue-cell{ text-align:left; white-space:nowrap; padding-left:8px; transition:background .3s; }
+  table.heat td.estado-tab{ border-left:3px solid transparent; padding-left:8px; font-weight:500; white-space:nowrap; }
+  table.heat td.total-cell{ font-weight:600; text-align:center; }
+  table.heat tr.flash td{ background-color:#FFF3B0 !important; }
+
+  .detail-header{ display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; flex-wrap:wrap; gap:10px; }
+  table.detail{ width:100%; border-collapse:collapse; font-size:13px; }
+  table.detail th{ text-align:left; font-weight:400; color:var(--text-muted); padding:7px 6px; border-bottom:1px solid var(--border); }
+  table.detail td{ padding:7px 6px; border-bottom:1px solid var(--border); }
+  table.detail td.num{ text-align:right; font-variant-numeric:tabular-nums; }
+  table.detail td.resumen{ color:var(--text-secondary); max-width:340px; }
+  .badge{ font-size:12px; padding:2px 9px; border-radius:6px; white-space:nowrap; }
+
+  .empty-note{ font-size:13px; color:var(--text-muted); padding:20px 0; text-align:center; }
+  th.sortable{ cursor:pointer; user-select:none; }
+  th.sortable:hover{ color:var(--text-secondary); }
+
+  a.issue-link{ color:var(--accent); text-decoration:none; cursor:pointer; }
+  a.issue-link:hover{ text-decoration:underline; }
+
+  .chip{
+    display:inline-flex; align-items:center; gap:8px; background:var(--accent-soft); color:var(--accent);
+    font-size:12.5px; padding:5px 10px; border-radius:20px;
+  }
+  .chip #issueFilterClear{ cursor:pointer; font-weight:600; padding:0 2px; }
+  .chip #issueFilterClear:hover{ opacity:.7; }
+
+  .colab-stat-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:12px; }
+  .colab-stat{ background:var(--blue-bg); border-left:4px solid var(--blue-border); border-radius:12px; padding:16px; }
+  .colab-stat p.label{ margin:0 0 4px; font-size:12.5px; color:var(--text-secondary); }
+  .colab-stat p.value{ margin:0; font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Horas por célula, historia y colaborador</h1>
+  <p class="subtitle">Subí el archivo con los worklogs (columnas: Célula, Issue, Resumen, Estado, Colaborador, Mes, Horas)</p>
+
+  <div class="topbar">
+    <div class="celula-control">
+      <label for="celulaSelect">Célula</label>
+      <select id="celulaSelect"><option value="__todas__">Todas las células</option></select>
+    </div>
+  </div>
+
+  <div id="dropzone">
+    <div class="icon">📄</div>
+    <p class="main">Arrastrá tu archivo aquí</p>
+    <p class="sub">o hacé clic para buscarlo — acepta .xlsx, .xls o .csv</p>
+  </div>
+  <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+
+  <div id="fileBar">
+    <span id="fileName"></span>
+    <button id="changeFileBtn">Cambiar archivo</button>
+  </div>
+
+  <div id="parseError" style="display:none; color:#B3261E; font-size:13px; margin-bottom:16px;"></div>
+
+  <div id="content">
+
+    <div class="card">
+      <div class="collapsible-header">
+        <p class="card-title">Resumen ejecutivo</p>
+        <button class="toggle-btn" id="resumenToggleBtn" aria-label="Minimizar/maximizar">▾</button>
+      </div>
+      <div id="resumenBody">
+        <div class="kpi-grid">
+          <div class="kpi tone-blue"><p class="label">Total horas</p><p class="value" id="kpiTotal">0</p></div>
+          <div class="kpi tone-cyan"><p class="label">Finalizadas total</p><p class="value" id="kpiFinalizadasTotal">0</p></div>
+          <div class="kpi tone-yellow"><p class="label">Horas último mes</p><p class="value" id="kpiUltimoMes">0</p></div>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi tone-blue"><p class="label">Finalizadas (último mes) <span class="story-icon"></span></p><p class="value" id="kpiFinalizadas">0</p></div>
+          <div class="kpi tone-cyan"><p class="label">En curso <span class="story-icon"></span></p><p class="value" id="kpiEnCurso">0</p></div>
+          <div class="kpi tone-yellow"><p class="label">En validación <span class="story-icon"></span></p><p class="value" id="kpiValidacion">0</p></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="collapsible-header">
+        <p class="card-title">Horas por mes</p>
+        <button class="toggle-btn" id="chartToggleBtn" aria-label="Minimizar/maximizar">▾</button>
+      </div>
+      <div id="chartBody">
+        <div class="chart-box"><canvas id="chMes"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="collapsible-header">
+        <p class="card-title">Mapa de calor: horas por historia y mes</p>
+        <button class="toggle-btn" id="heatToggleBtn" aria-label="Minimizar/maximizar">▾</button>
+      </div>
+      <div class="heat-scroll" id="heatBody"><table class="heat" id="heatTable"></table></div>
+    </div>
+
+    <div class="card" id="detailCard">
+      <div class="collapsible-header">
+        <p class="card-title">Detalle por colaborador</p>
+        <div class="right-controls">
+          <select id="mesSelect"><option value="__total__">Total del período</option></select>
+          <button class="toggle-btn" id="detailToggleBtn" aria-label="Minimizar/maximizar">▾</button>
+        </div>
+      </div>
+      <div id="detailBodyWrap">
+        <div id="issueFilterChip" style="display:none; margin-bottom:12px;">
+          <span class="chip">Filtrado por: <b id="issueFilterLabel"></b> <span id="issueFilterClear" role="button" tabindex="0">✕</span></span>
+        </div>
+        <div class="heat-scroll">
+          <table class="detail" id="detailTable">
+            <thead>
+              <tr>
+                <th class="sortable" data-key="issue">Issue</th>
+                <th>Resumen</th>
+                <th class="sortable" data-key="colaborador">Colaborador</th>
+                <th class="sortable" data-key="estado">Estado</th>
+                <th class="sortable" data-key="horas" style="text-align:right;">Horas</th>
+              </tr>
+            </thead>
+            <tbody id="detailBody"></tbody>
+          </table>
+        </div>
+        <p class="empty-note" id="detailEmpty" style="display:none;">No hay horas registradas para esta selección.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="collapsible-header">
+        <p class="card-title">Totales por colaborador</p>
+        <div class="right-controls">
+          <select id="mesSelectColab"><option value="__total__">Total del período</option></select>
+          <button class="toggle-btn" id="colabToggleBtn" aria-label="Minimizar/maximizar">▾</button>
+        </div>
+      </div>
+      <div id="colabBodyWrap">
+        <div class="colab-stat-grid" id="colabGrid"></div>
+        <p class="empty-note" id="colabEmpty" style="display:none;">No hay horas registradas para esta selección.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ============================================================
+// Ícono "Historia de usuario" (estilo Jira Story: cuadrado verde con marcador)
+// ============================================================
+const STORY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 16 16" style="vertical-align:-2px;">
+  <rect width="16" height="16" rx="3" fill="#63BA3C"/>
+  <path d="M5 3.5h6a.5.5 0 0 1 .5.5v8.3a.3.3 0 0 1-.46.25L8 10.9l-3.04 1.65A.3.3 0 0 1 4.5 12.3V4a.5.5 0 0 1 .5-.5z" fill="#FFFFFF"/>
+</svg>`;
+document.querySelectorAll('.story-icon').forEach(el => { el.innerHTML = STORY_ICON_SVG; });
+
+// ============================================================
+// Estado global
+// ============================================================
+let RAW = [];
+let MESES_ORDEN = [];
+let chartMes = null;
+let sortState = { key: 'horas', dir: 'desc' };
+let filtroIssue = null;
+
+const MES_NUM = { ene:1, feb:2, mar:3, abr:4, may:5, jun:6, jul:7, ago:8, sep:9, oct:10, nov:11, dic:12 };
+
+// Palabras clave para clasificar el Estado de cada historia.
+// Si tus estados de Jira no matchean, agregá la palabra clave acá (sin tildes, minúscula).
+// El orden importa: se revisa primero "encurso_prioritario" para casos como "Analisys Done"
+// que contienen la palabra "done" pero en tu flujo cuentan como en curso, no como finalizado.
+const REGLAS_ESTADO = {
+  encursoPrioritario: ['analisys doing', 'analisys done', 'enprogreso', 'en progreso', 'analysis doing', 'analysis done'],
+  finalizado: ['done', 'cerrad', 'finaliz', 'closed', 'resuelto', 'terminad'],
+  validacion: ['qa', 'uat', 'validac'],
+  encurso: ['curso', 'progress', 'doing', 'desarrollo', 'open', 'abiert', 'todo']
+};
+
+function clasificarEstado(estado){
+  const e = quitarAcentos(String(estado || '').toLowerCase());
+  if (REGLAS_ESTADO.encursoPrioritario.some(k => e.includes(k))) return 'encurso';
+  if (REGLAS_ESTADO.finalizado.some(k => e.includes(k))) return 'finalizado';
+  if (REGLAS_ESTADO.validacion.some(k => e.includes(k))) return 'validacion';
+  if (REGLAS_ESTADO.encurso.some(k => e.includes(k))) return 'encurso';
+  return 'otro';
+}
+
+const ESTADO_STYLE_DEFAULT = [
+  { bg:'#E1F5EE', fg:'#0A6B4F' },
+  { bg:'#EEF0F2', fg:'#565B62' },
+  { bg:'#FDF1DC', fg:'#8A5A00' },
+  { bg:'#E7EFFC', fg:'#1D4E8F' },
+  { bg:'#F7E3EE', fg:'#8A2A5C' },
+];
+let estadoStyleMap = {};
+
+function quitarAcentos(s){
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+}
+function normalizarHeader(h){
+  return quitarAcentos(String(h||'').trim().toLowerCase());
+}
+function sanitizarId(s){
+  return String(s).replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+function redondear(n){
+  return Math.round(n * 10) / 10;
+}
+
+// ============================================================
+// Carga de archivo
+// ============================================================
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const fileBar = document.getElementById('fileBar');
+const fileNameEl = document.getElementById('fileName');
+const parseError = document.getElementById('parseError');
+const content = document.getElementById('content');
+
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => {
+  if (e.target.files.length) handleFile(e.target.files[0]);
+});
+document.getElementById('changeFileBtn').addEventListener('click', () => fileInput.click());
+
+function handleFile(file){
+  parseError.style.display = 'none';
+  const reader = new FileReader();
+  reader.onload = function(e){
+    try{
+      let workbook;
+      if (file.name.toLowerCase().endsWith('.csv')){
+        workbook = XLSX.read(e.target.result, { type: 'string' });
+      } else {
+        workbook = XLSX.read(e.target.result, { type: 'array' });
+      }
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+      procesarDatos(json);
+      fileNameEl.textContent = file.name;
+      fileBar.style.display = 'flex';
+      dropzone.style.display = 'none';
+    } catch(err){
+      parseError.textContent = 'No pude leer el archivo: ' + err.message;
+      parseError.style.display = 'block';
+      content.style.display = 'none';
+    }
+  };
+  if (file.name.toLowerCase().endsWith('.csv')){
+    reader.readAsText(file, 'UTF-8');
+  } else {
+    reader.readAsArrayBuffer(file);
+  }
+}
+
+// ============================================================
+// Normalización de columnas
+// ============================================================
+const MAPEO_COLUMNAS = {
+  celula: ['celula', 'cell', 'equipo', 'squad'],
+  issue: ['issue', 'ticket', 'clave'],
+  resumen: ['resumen', 'summary', 'descripcion', 'titulo'],
+  estado: ['estado', 'status'],
+  colaborador: ['colaborador', 'assignee', 'autor', 'responsable', 'author'],
+  mes: ['mes', 'month', 'periodo'],
+  horas: ['horas', 'hours', 'timespent', 'tiempo']
+};
+
+function detectarClave(headerNormalizado){
+  for (const clave in MAPEO_COLUMNAS){
+    if (MAPEO_COLUMNAS[clave].includes(headerNormalizado)) return clave;
+  }
+  return null;
+}
+
+function procesarDatos(json){
+  if (!json.length){
+    parseError.textContent = 'El archivo no tiene filas de datos.';
+    parseError.style.display = 'block';
+    content.style.display = 'none';
+    return;
+  }
+
+  const headersOriginales = Object.keys(json[0]);
+  const mapa = {};
+  headersOriginales.forEach(h => {
+    const clave = detectarClave(normalizarHeader(h));
+    if (clave) mapa[clave] = h;
+  });
+
+  const faltantes = ['issue','estado','colaborador','mes','horas'].filter(k => !mapa[k]);
+  if (faltantes.length){
+    parseError.textContent = 'Faltan columnas obligatorias: ' + faltantes.join(', ') +
+      '. Revisá que los encabezados coincidan con la plantilla.';
+    parseError.style.display = 'block';
+    content.style.display = 'none';
+    return;
+  }
+
+  RAW = json.map(row => ({
+    celula: mapa.celula ? String(row[mapa.celula]).trim() : 'Sin célula',
+    issue: String(row[mapa.issue]).trim(),
+    resumen: mapa.resumen ? String(row[mapa.resumen]).trim() : '',
+    estado: String(row[mapa.estado]).trim(),
+    colaborador: String(row[mapa.colaborador]).trim(),
+    mes: String(row[mapa.mes]).trim(),
+    horas: parseFloat(String(row[mapa.horas]).replace(',', '.')) || 0
+  })).filter(r => r.issue && r.mes);
+
+  if (!RAW.length){
+    parseError.textContent = 'No se encontraron filas válidas con Issue y Mes.';
+    parseError.style.display = 'block';
+    content.style.display = 'none';
+    return;
+  }
+
+  const mesesSet = new Set(RAW.map(r => r.mes));
+  MESES_ORDEN = Array.from(mesesSet).sort((a, b) => claveMes(a) - claveMes(b));
+
+  const estadosUnicos = Array.from(new Set(RAW.map(r => r.estado)));
+  estadoStyleMap = {};
+  estadosUnicos.forEach((e, i) => {
+    estadoStyleMap[e] = ESTADO_STYLE_DEFAULT[i % ESTADO_STYLE_DEFAULT.length];
+  });
+
+  poblarSelectorCelula();
+  poblarSelectorMes();
+  poblarSelectorMesColab();
+  content.style.display = 'block';
+  renderTodo();
+}
+
+function claveMes(mesStr){
+  const partes = mesStr.split('-');
+  if (partes.length !== 2) return 0;
+  const abr = quitarAcentos(partes[0].trim().toLowerCase()).slice(0,3);
+  const anio = parseInt(partes[1].trim(), 10);
+  const num = MES_NUM[abr] || 0;
+  return (isNaN(anio) ? 0 : anio) * 100 + num;
+}
+
+// ============================================================
+// Selectores
+// ============================================================
+function poblarSelectorCelula(){
+  const sel = document.getElementById('celulaSelect');
+  sel.innerHTML = '<option value="__todas__">Todas las células</option>';
+  const celulas = Array.from(new Set(RAW.map(r => r.celula))).sort();
+  celulas.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c; opt.textContent = c;
+    sel.appendChild(opt);
+  });
+  sel.onchange = () => { filtroIssue = null; renderTodo(); };
+}
+
+function poblarSelectorMes(){
+  const sel = document.getElementById('mesSelect');
+  sel.innerHTML = '<option value="__total__">Total del período</option>';
+  MESES_ORDEN.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m; opt.textContent = m;
+    sel.appendChild(opt);
+  });
+  sel.value = MESES_ORDEN[MESES_ORDEN.length - 1] || '__total__';
+  sel.onchange = renderTodo;
+}
+
+function poblarSelectorMesColab(){
+  const sel = document.getElementById('mesSelectColab');
+  sel.innerHTML = '<option value="__total__">Total del período</option>';
+  MESES_ORDEN.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m; opt.textContent = m;
+    sel.appendChild(opt);
+  });
+  sel.value = MESES_ORDEN[MESES_ORDEN.length - 1] || '__total__';
+  sel.onchange = () => renderColabTotals(filasFiltradasPorCelula());
+}
+
+function filasFiltradasPorCelula(){
+  const celula = document.getElementById('celulaSelect').value;
+  if (celula === '__todas__') return RAW;
+  return RAW.filter(r => r.celula === celula);
+}
+
+// ============================================================
+// Render general
+// ============================================================
+function renderTodo(){
+  const filas = filasFiltradasPorCelula();
+  renderKpis(filas);
+  renderChartMes(filas);
+  renderHeatmap(filas);
+  renderDetailTable(filas);
+  renderColabTotals(filas);
+}
+
+function renderKpis(filas){
+  const total = filas.reduce((a, r) => a + r.horas, 0);
+
+  const ultimoMes = MESES_ORDEN[MESES_ORDEN.length - 1];
+  const horasUltimoMes = filas.filter(r => r.mes === ultimoMes).reduce((a, r) => a + r.horas, 0);
+
+  const estadoPorIssue = {};
+  const horasUltimoMesPorIssue = {};
+  filas.forEach(r => {
+    estadoPorIssue[r.issue] = r.estado;
+    if (r.mes === ultimoMes) horasUltimoMesPorIssue[r.issue] = (horasUltimoMesPorIssue[r.issue] || 0) + r.horas;
+  });
+
+  let finalizadasTotal = 0, finalizadasUltimoMes = 0, enCurso = 0, validacion = 0;
+  Object.keys(estadoPorIssue).forEach(issue => {
+    const cat = clasificarEstado(estadoPorIssue[issue]);
+    if (cat === 'finalizado'){
+      finalizadasTotal++;
+      if ((horasUltimoMesPorIssue[issue] || 0) > 0) finalizadasUltimoMes++;
+    }
+    else if (cat === 'encurso') enCurso++;
+    else if (cat === 'validacion') validacion++;
+  });
+
+  document.getElementById('kpiTotal').textContent = redondear(total);
+  document.getElementById('kpiFinalizadasTotal').textContent = finalizadasTotal;
+  document.getElementById('kpiUltimoMes').textContent = redondear(horasUltimoMes);
+  document.getElementById('kpiFinalizadas').textContent = finalizadasUltimoMes;
+  document.getElementById('kpiEnCurso').textContent = enCurso;
+  document.getElementById('kpiValidacion').textContent = validacion;
+}
+
+function renderChartMes(filas){
+  const porMes = {};
+  MESES_ORDEN.forEach(m => porMes[m] = 0);
+  filas.forEach(r => { porMes[r.mes] = (porMes[r.mes] || 0) + r.horas; });
+
+  const ctx = document.getElementById('chMes');
+  if (chartMes) chartMes.destroy();
+  chartMes = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: MESES_ORDEN,
+      datasets: [{ data: MESES_ORDEN.map(m => redondear(porMes[m])), backgroundColor: '#2A6FDB', borderRadius: 4, maxBarThickness: 32 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { grid: { color: '#EDEEF0' }, ticks: { color: '#8A8F98' } },
+        x: { grid: { display: false }, ticks: { color: '#8A8F98' } }
+      }
+    }
+  });
+}
+
+function renderHeatmap(filas){
+  const porIssue = {};
+  filas.forEach(r => {
+    const key = r.estado + '||' + r.issue;
+    if (!porIssue[key]) porIssue[key] = { estado: r.estado, issue: r.issue, resumen: r.resumen, meses: {} };
+    porIssue[key].meses[r.mes] = (porIssue[key].meses[r.mes] || 0) + r.horas;
+  });
+
+  const grupos = {};
+  Object.values(porIssue).forEach(item => {
+    if (!grupos[item.estado]) grupos[item.estado] = [];
+    grupos[item.estado].push(item);
+  });
+
+  let maxVal = 0;
+  Object.values(porIssue).forEach(item => {
+    MESES_ORDEN.forEach(m => { maxVal = Math.max(maxVal, item.meses[m] || 0); });
+  });
+  if (maxVal === 0) maxVal = 1;
+
+  const table = document.getElementById('heatTable');
+  let html = '<thead><tr><th class="rowlabel"></th><th class="rowlabel"></th>';
+  MESES_ORDEN.forEach(m => html += `<th>${m}</th>`);
+  html += '<th>Total</th></tr></thead><tbody>';
+
+  Object.keys(grupos).forEach(estado => {
+    const color = estadoStyleMap[estado] || ESTADO_STYLE_DEFAULT[0];
+    grupos[estado].forEach((item, idx) => {
+      const total = MESES_ORDEN.reduce((a, m) => a + (item.meses[m] || 0), 0);
+      html += `<tr id="heatrow-${sanitizarId(item.issue)}">`;
+      html += `<td class="estado-tab" style="border-left-color:${color.fg};">${idx === 0 ? estado : ''}</td>`;
+      html += `<td class="issue-cell"><a class="issue-link" data-issue="${item.issue}">${item.issue}</a></td>`;
+      MESES_ORDEN.forEach(m => {
+        const v = item.meses[m] || 0;
+        if (v === 0){
+          html += `<td>—</td>`;
+        } else {
+          const alpha = 0.12 + 0.75 * (v / maxVal);
+          const textColor = alpha > 0.55 ? '#FFFFFF' : '#171A1F';
+          html += `<td style="background:rgba(42,111,219,${alpha}); color:${textColor};">${redondear(v)}</td>`;
+        }
+      });
+      html += `<td class="total-cell">${redondear(total)}</td>`;
+      html += '</tr>';
+    });
+  });
+
+  html += '</tbody>';
+  table.innerHTML = html;
+}
+
+function renderDetailTable(filas){
+  const mesSel = document.getElementById('mesSelect').value;
+
+  const chip = document.getElementById('issueFilterChip');
+  if (filtroIssue){
+    chip.style.display = 'block';
+    document.getElementById('issueFilterLabel').textContent = filtroIssue;
+  } else {
+    chip.style.display = 'none';
+  }
+
+  const porFila = {};
+  filas.forEach(r => {
+    if (mesSel !== '__total__' && r.mes !== mesSel) return;
+    if (filtroIssue && r.issue !== filtroIssue) return;
+    const key = r.issue + '||' + r.colaborador;
+    if (!porFila[key]) porFila[key] = { issue: r.issue, resumen: r.resumen, estado: r.estado, colaborador: r.colaborador, horas: 0 };
+    porFila[key].horas += r.horas;
+  });
+
+  let lista = Object.values(porFila).filter(f => f.horas > 0);
+
+  lista.sort((a, b) => {
+    let va = a[sortState.key], vb = b[sortState.key];
+    if (typeof va === 'string'){ va = va.toLowerCase(); vb = vb.toLowerCase(); }
+    if (va < vb) return sortState.dir === 'asc' ? -1 : 1;
+    if (va > vb) return sortState.dir === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  const tbody = document.getElementById('detailBody');
+  const emptyNote = document.getElementById('detailEmpty');
+  tbody.innerHTML = '';
+
+  if (!lista.length){
+    emptyNote.style.display = 'block';
+    return;
+  }
+  emptyNote.style.display = 'none';
+
+  lista.forEach(f => {
+    const color = estadoStyleMap[f.estado] || ESTADO_STYLE_DEFAULT[0];
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="white-space:nowrap;"><a class="issue-link" data-issue-to-heat="${f.issue}">${f.issue}</a></td>
+      <td class="resumen">${f.resumen}</td>
+      <td>${f.colaborador}</td>
+      <td><span class="badge" style="background:${color.bg}; color:${color.fg};">${f.estado}</span></td>
+      <td class="num">${redondear(f.horas)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderColabTotals(filas){
+  const selEl = document.getElementById('mesSelectColab');
+  if (!selEl) return;
+  const mesSel = selEl.value;
+
+  const porColab = {};
+  filas.forEach(r => {
+    if (mesSel !== '__total__' && r.mes !== mesSel) return;
+    porColab[r.colaborador] = (porColab[r.colaborador] || 0) + r.horas;
+  });
+
+  const lista = Object.entries(porColab)
+    .filter(([, horas]) => horas > 0)
+    .sort((a, b) => b[1] - a[1]);
+
+  const grid = document.getElementById('colabGrid');
+  const emptyNote = document.getElementById('colabEmpty');
+  grid.innerHTML = '';
+
+  if (!lista.length){
+    emptyNote.style.display = 'block';
+    return;
+  }
+  emptyNote.style.display = 'none';
+
+  lista.forEach(([colaborador, horas]) => {
+    const div = document.createElement('div');
+    div.className = 'colab-stat';
+    div.innerHTML = `<p class="label">${colaborador}</p><p class="value">${redondear(horas)}</p>`;
+    grid.appendChild(div);
+  });
+}
+
+// ============================================================
+// Ordenar tabla de detalle
+// ============================================================
+document.querySelectorAll('th.sortable').forEach(th => {
+  th.addEventListener('click', () => {
+    const key = th.getAttribute('data-key');
+    if (sortState.key === key){
+      sortState.dir = sortState.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+      sortState.key = key;
+      sortState.dir = 'desc';
+    }
+    renderDetailTable(filasFiltradasPorCelula());
+  });
+});
+
+// ============================================================
+// Navegación cruzada: mapa de calor <-> detalle
+// ============================================================
+function expandirSiColapsado(bodyId, btnId){
+  const body = document.getElementById(bodyId);
+  const btn = document.getElementById(btnId);
+  if (body.style.display === 'none'){
+    body.style.display = '';
+    btn.classList.remove('collapsed');
+  }
+}
+
+document.getElementById('heatTable').addEventListener('click', e => {
+  const link = e.target.closest('a.issue-link');
+  if (!link) return;
+  filtroIssue = link.getAttribute('data-issue');
+  expandirSiColapsado('detailBodyWrap', 'detailToggleBtn');
+  renderDetailTable(filasFiltradasPorCelula());
+  document.getElementById('detailCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+document.getElementById('detailBody').addEventListener('click', e => {
+  const link = e.target.closest('a[data-issue-to-heat]');
+  if (!link) return;
+  const issue = link.getAttribute('data-issue-to-heat');
+  expandirSiColapsado('heatBody', 'heatToggleBtn');
+  const row = document.getElementById('heatrow-' + sanitizarId(issue));
+  if (row){
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.classList.add('flash');
+    setTimeout(() => row.classList.remove('flash'), 1600);
+  }
+});
+
+document.getElementById('issueFilterClear').addEventListener('click', () => {
+  filtroIssue = null;
+  renderDetailTable(filasFiltradasPorCelula());
+});
+
+// ============================================================
+// Colapsar / maximizar cualquier card
+// ============================================================
+function wireToggle(btnId, bodyId){
+  const btn = document.getElementById(btnId);
+  const body = document.getElementById(bodyId);
+  btn.addEventListener('click', () => {
+    const colapsado = body.style.display === 'none';
+    body.style.display = colapsado ? '' : 'none';
+    btn.classList.toggle('collapsed', !colapsado);
+  });
+}
+wireToggle('resumenToggleBtn', 'resumenBody');
+wireToggle('chartToggleBtn', 'chartBody');
+wireToggle('heatToggleBtn', 'heatBody');
+wireToggle('detailToggleBtn', 'detailBodyWrap');
+wireToggle('colabToggleBtn', 'colabBodyWrap');
+</script>
+</body>
+</html>
