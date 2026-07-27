@@ -226,7 +226,7 @@
 
     <div class="card">
       <div class="collapsible-header">
-        <p class="card-title">Totales por colaborador</p>
+        <p class="card-title">Total por historia</p>
         <div class="right-controls">
           <select id="mesSelectColab"><option value="__total__">Total del período</option></select>
           <button class="toggle-btn" id="colabToggleBtn" aria-label="Minimizar/maximizar">▾</button>
@@ -666,15 +666,16 @@ function renderColabTotals(filas){
   if (!selEl) return;
   const mesSel = selEl.value;
 
-  const porColab = {};
+  const porIssue = {}; // key: issue -> { horas, resumen }
   filas.forEach(r => {
     if (mesSel !== '__total__' && r.mes !== mesSel) return;
-    porColab[r.colaborador] = (porColab[r.colaborador] || 0) + r.horas;
+    if (!porIssue[r.issue]) porIssue[r.issue] = { horas: 0, resumen: r.resumen };
+    porIssue[r.issue].horas += r.horas;
   });
 
-  const lista = Object.entries(porColab)
-    .filter(([, horas]) => horas > 0)
-    .sort((a, b) => b[1] - a[1]);
+  const lista = Object.entries(porIssue)
+    .filter(([, datos]) => datos.horas > 0)
+    .sort((a, b) => b[1].horas - a[1].horas);
 
   const grid = document.getElementById('colabGrid');
   const emptyNote = document.getElementById('colabEmpty');
@@ -686,10 +687,18 @@ function renderColabTotals(filas){
   }
   emptyNote.style.display = 'none';
 
-  lista.forEach(([colaborador, horas]) => {
+  lista.forEach(([issue, datos]) => {
     const div = document.createElement('div');
     div.className = 'colab-stat';
-    div.innerHTML = `<p class="label">${colaborador}</p><p class="value">${redondear(horas)}</p>`;
+    div.style.cursor = 'pointer';
+    div.title = datos.resumen ? `${issue} — ${datos.resumen}` : issue;
+    div.innerHTML = `<p class="label">${issue}</p><p class="value">${redondear(datos.horas)}</p>`;
+    div.addEventListener('click', () => {
+      filtroIssue = issue;
+      expandirSiColapsado('detailBodyWrap', 'detailToggleBtn');
+      renderDetailTable(filasFiltradasPorCelula());
+      document.getElementById('detailCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     grid.appendChild(div);
   });
 }
